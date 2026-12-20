@@ -1,3 +1,4 @@
+import {profileHeader,sampleOptions} from './profiles.js';
 import {roofline,curve,colors,names} from './plots.js';
 import {workbench} from './studio.js';
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
@@ -49,10 +50,10 @@ $('#help').onclick=()=>openDialog('使用说明',`
 <h3>2 · 设定工作量</h3><p>固定一批请求或每步训练全局样本数。训练全局批量 = DP × 微批 × 累积次数。指定节点与卡数后，可自动搜索，或指定 TP、PP、DP 验证已有方案。</p>
 <h3>3 · 比较方案</h3><p>TP 切分层内矩阵，PP 切分层，DP 复制模型。搜索会剔除显存超限方案。选择任意候选后可设为对比基准，更换硬件重新计算。最多 64 张同型号卡。支持稠密架构和均衡路由的 MoE 估算。使用全注意力与 RMSNorm 近似，未模拟专家并行、动态批处理、网络争用和通信重叠。</p>
 <h3>算力与精度</h3><p>在推理负载下单独选择权重 / 激活与 KV Cache 精度，切换后重新搜索。W4A16 表示 4 位权重、16 位激活。训练精度独立设置。稠密峰值与带宽乘以设定效率得到有效性能。GEMM、注意力等用 Roofline 估计，FP8 额外计动态缩放。训练按 FP8 梯度 GEMM 和其他算子两倍前向耗时估算。显存为近似值，结果取决于输入假设。</p>
-<h3>硬件校验</h3><p>已记录的本机 GPU 会出现在目标硬件列表中，选中后默认改为单卡自动规划。校验记录和实测均为可选功能。校验页的 FP8 加速比为同轮 BF16 耗时除以 FP8 含激活量化耗时。只有在该页主动点击实测才调用本机 CUDA。</p>`);
+<h3>硬件档案</h3><p>已记录的本机 GPU 会出现在目标硬件列表中，选中后默认改为单卡自动规划。档案记录和实测均为可选功能。档案页的 FP8 加速比为同轮 BF16 耗时除以 FP8 含激活量化耗时。只有在该页主动点击实测才调用本机 CUDA。</p>`);
 async function api(path,data){
   let res;
-  if(path==='check'||path==='measure')data={...data,profile_dtype:profile.hardware.dtype};
+  if(path==='check'||path==='measure')data={...data,device:card.name,profile_dtype:profile.hardware.dtype};
   try{res=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})}
   catch{status(false);throw Error('本地服务未连接，请重新启动 aSimulator。')}
   status(true);
@@ -71,13 +72,13 @@ function download(name,text,type='application/json'){
 }
 function heading(title,actions){
   const h=profile.hardware;
-  return `<div class="row heading"><div><h1>${title}</h1><div class="meta">${icon('chip')}<span>${esc(h.name)}</span><span>${f(h.memory_gib)} GiB</span><span>CUDA ${esc(profile.environment.cuda)}</span>${tag(esc(h.dtype.toUpperCase()))}</div></div><div class="actions">${actions}</div></div>`;
+  return `<div class="row heading"><div><h1>${title}</h1><div class="meta">${icon('chip')}<span>${esc(h.name)}</span><span>${f(h.memory_gib)} GiB</span><span>CUDA ${esc(profile.environment?.cuda??'—')}</span>${tag(esc(h.dtype.toUpperCase()))}</div></div><div class="actions">${actions}</div></div>`;
 }
-function ops(){
+function ops(header){
   const hw=profile.hardware;
   const fp=hw.dtype==='fp8',paired=profile.samples.filter(r=>r.precision==='fp8');
-  main.innerHTML=heading('硬件校验',btn('reuse','用作目标','chip')+btn('export','导出 CSV','save')+btn('experiment','算子实验','plus','primary'))+
-  `<div class="precisionNote">估算偏差 = 规格估算 / 实测 P50 − 1。仅使用校准算力、带宽和耗时下限做预测。「用作目标」会配置单卡并恢复自动推荐，保留模型与负载。</div>${fp?`<div class="precisionNote"><b>FP8 E4M3 · 混合精度</b>　${paired.length} 组 FP8 GEMM 中，${paired.filter(r=>r.speedup>1).length} 组快于同轮 BF16。耗时含动态激活量化，权重已预量化。其余算子保留 BF16。</div>`:''}
+  main.innerHTML=header+heading('算子实测',btn('export','导出 CSV','save')+btn('experiment','算子实验','plus','primary'))+
+  `<div class="precisionNote">估算偏差 = 规格估算 / 实测 P50 − 1。仅使用校准算力、带宽和耗时下限做预测。「用作目标」会应用当前硬件与计算精度。</div>${fp?`<div class="precisionNote"><b>FP8 E4M3 · 混合精度</b>　${paired.length} 组 FP8 GEMM 中，${paired.filter(r=>r.speedup>1).length} 组快于同轮 BF16。耗时含动态激活量化，权重已预量化。其余算子保留 BF16。</div>`:''}
   <section class="stats">
   ${stat(fp?'FP8 核心峰值':'实测峰值算力',f(hw.tflops),'TFLOP/s','speed',colors.gemm)}
   ${stat('实测显存带宽',f(hw.gb_s,1),'GB/s','swap',colors.attention)}
@@ -93,29 +94,49 @@ function ops(){
   <div class="plot" id="curve"></div><div class="legend">${[2048,4096].map((n,j)=>`<span><i class="line" style="background:${j?colors.attention:colors.gemm}"></i>N = K = ${n}</span>`).join('')}</div></div>
   </section>
   <section class="panel samples"><div class="row toolbar"><div class="flex"><h2>算子实测明细</h2><small id="count"></small></div>
-  <div class="flex"><div class="search">${icon('search')}<input type="search" id="q" aria-label="搜索 Shape" placeholder="搜索 Shape"></div>
-  <select id="filter" aria-label="明细算子筛选"><option value="">全部算子</option>${options(true)}</select></div></div>
-  <div class="tableWrap"><table><thead><tr><th>算子</th><th>Shape</th>
+  <button class="link" id="clearSamples">清除筛选</button></div>
+  <div class="sampleFilters">
+    <label>算子类型<select id="filter"></select></label>
+    <label>Shape<select id="sampleShape"></select></label>
+    <label>实际精度<select id="samplePrecision"></select></label>
+    <label>搜索 Shape<input type="search" id="q" placeholder="如 2048"></label>
+  </div>
+  <div class="tableWrap"><table><thead><tr><th>算子</th><th>Shape</th><th>校准精度</th>
   ${Object.entries({p50_us:'P50 (μs)',estimate_us:'规格估算 (μs)',error_pct:'估算偏差',...(fp?{bf16_us:'BF16 (μs)',speedup:'加速比',relative_l2:'相对 L2'}:{}),p95_us:'P95 (μs)',tflops:'TFLOP/s',gb_s:'GB/s',intensity:'FLOP/Byte'}).map(([k,v])=>`<th><button data-sort="${k}">${v} <span>↕</span></button></th>`).join('')}
   <th>理论瓶颈</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="row paging"><span id="range"></span><div class="flex">${btn('prev','','prev')}<span id="page"></span>${btn('next','','next')}</div></div></section>`;
-  $('#reuse').onclick=()=>workspace.useCalibration(hw);
+
   $('#series').value=only;
   $('#series').onchange=e=>{only=e.target.value;draw()};
   all('[data-only]').forEach(b=>b.onclick=()=>{only=only===b.dataset.only?'':b.dataset.only;$('#series').value=only;draw()});
   all('[data-m]').forEach(b=>b.onclick=()=>{metric=b.dataset.m;draw()});
   observer=new ResizeObserver(draw);observer.observe($('#roof'));observer.observe($('#curve'));
   $('#experiment').onclick=()=>experiment();
-  $('#q').value=query;$('#filter').value=filter;
+  $('#q').value=query;
+  function choices(){
+    const opts=sampleOptions(sampleRows(),filter,shape);
+    function menu(id,label,items,current,format){
+      const el=$(id);
+      el.innerHTML='<option value="">全部'+label+'</option>'+items.map(k=>`<option value="${esc(k)}">${esc(format(k))}</option>`).join('');
+      el.value=current;
+    }
+    menu('#filter','算子',opts.ops,filter,x=>names[x]||x);
+    menu('#sampleShape',' Shape',opts.shapes,shape,x=>x.replaceAll('x',' × '));
+    menu('#samplePrecision','精度',opts.precisions,precision,x=>x.toUpperCase());
+  }
+  choices();
+  $('#sampleShape').onchange=e=>{shape=e.target.value;precision='';page=1;choices();table()};
+  $('#samplePrecision').onchange=e=>{precision=e.target.value;page=1;table()};
+  $('#clearSamples').onclick=()=>{filter=shape=precision=query='';$('#q').value='';page=1;choices();table()};
   $('#q').oninput=e=>{query=e.target.value;page=1;table()};
-  $('#filter').onchange=e=>{filter=e.target.value;page=1;table()};
+  $('#filter').onchange=e=>{filter=e.target.value;shape=precision=query='';$('#q').value='';page=1;choices();table()};
   all('[data-sort]').forEach(b=>b.onclick=()=>{order=sortKey===b.dataset.sort?-order:1;sortKey=b.dataset.sort;page=1;table()});
   $('#prev').ariaLabel='上一页';$('#next').ariaLabel='下一页';
   $('#prev').onclick=()=>{page--;table()};$('#next').onclick=()=>{page++;table()};
   $('#export').onclick=()=>{
-    const fields=['op','shape','p50_us','estimate_us','error_pct','p95_us','tflops','gb_s','intensity','bound','flops','logical_bytes','roof_us','roof_ratio'];
-    if(fp)fields.push('precision','core_us','activation_us','bf16_us','speedup','relative_l2','backward_us','refresh_us');
-    download('asim-'+hw.dtype+'.csv',[fields.join(','),...filtered().map(r=>fields.map(k=>k==='shape'?r.shape.join('x'):r[k]).join(','))].join('\n'),'text/csv');
+    const fields=['op','shape','precision','run','p50_us','estimate_us','error_pct','p95_us','tflops','gb_s','intensity','bound','flops','logical_bytes','roof_us','roof_ratio'];
+    fields.push('core_us','activation_us','bf16_us','speedup','relative_l2','backward_us','refresh_us');
+    download('asim-'+(precision||'samples')+'.csv',[fields.join(','),...filtered().map(r=>fields.map(k=>k==='shape'?r.shape.join('x'):r[k]).join(','))].join('\n'),'text/csv');
   };
   table();draw();
 }
@@ -141,9 +162,13 @@ function draw(){
     el.onkeydown=e=>{if(e.key==='Enter')experiment(row)};
   });
 }
+function sampleRows(){
+  return records.flatMap(p=>p.samples.map((r,i)=>({...r,run:p.hardware.dtype,idx:i,precision:r.precision||p.hardware.dtype})));
+}
 function filtered(){
   const q=query.trim().replace(/[×xX,，\s]+/g,'x');
-  const rows=profile.samples.filter(r=>(!filter||r.op===filter)&&r.shape.join('x').includes(q));
+  const rows=sampleRows().filter(r=>(!filter||r.op===filter)&&(!shape||r.shape.join('x')===shape)
+    &&(!precision||r.precision===precision)&&r.shape.join('x').includes(q));
   if(sortKey)rows.sort((a,b)=>a[sortKey]==null?+(b[sortKey]!=null):b[sortKey]==null?-1:order*(a[sortKey]-b[sortKey]));
   return rows;
 }
@@ -151,13 +176,17 @@ function table(){
   const rows=filtered(),max=Math.max(1,Math.ceil(rows.length/10));
   page=Math.min(page,max);
   const start=(page-1)*10;
-  $('#count').textContent='共 '+rows.length+' 组';
-  $('tbody').innerHTML=rows.slice(start,start+10).map(r=>`<tr>
-    <td class="precisionRow">${dot(colors[r.op])}${names[r.op]} ${profile.hardware.dtype==='fp8'?tag(r.precision==='fp8'?'E4M3':'BF16'):''}</td><td><button data-id="${profile.samples.indexOf(r)}">${r.shape.join(' × ')}</button></td>
+  $('#count').textContent='共 '+rows.length+' 组 · 跨校准精度';
+  $('.samples tbody').innerHTML=rows.slice(start,start+10).map((r,j)=>`<tr>
+    <td class="precisionRow">${dot(colors[r.op])}${names[r.op]} ${tag(r.precision==='fp8'?'FP8 E4M3':esc(r.precision.toUpperCase()))}</td><td><button data-id="${start+j}">${r.shape.join(' × ')}</button></td><td>${r.run.toUpperCase()}</td>
     <td><b>${f(r.p50_us)}</b></td><td>${f(r.estimate_us)}</td><td title="(估算 / 实测 P50 − 1) × 100%">${r.error_pct==null?'—':(r.error_pct>0?'+':'')+f(r.error_pct,1)+'%'}</td>
     ${profile.hardware.dtype==='fp8'?`<td>${f(r.bf16_us)}</td><td>${r.speedup?tag(f(r.speedup)+'×',r.speedup>=1?'green':'orange'):'—'}</td><td>${r.relative_l2!=null?f(r.relative_l2*100)+'%':'—'}</td>`:''}<td>${f(r.p95_us)}</td><td>${speed(r.tflops)}</td><td>${f(r.gb_s,1)}</td>
-    <td>${f(r.intensity)}</td><td>${bound(r)}</td><td><button aria-label="查看样本" data-id="${profile.samples.indexOf(r)}">${icon('next')}</button></td></tr>`).join('')||'<tr><td colspan="9">没有匹配的样本，请修改筛选条件。</td></tr>';
-  all('[data-id]').forEach(b=>b.onclick=()=>experiment(profile.samples[b.dataset.id]));
+    <td>${f(r.intensity)}</td><td>${bound(r)}</td><td><button aria-label="查看样本" data-id="${start+j}">${icon('next')}</button></td></tr>`).join('')||'<tr><td colspan="9">没有匹配的样本，请修改筛选条件。</td></tr>';
+  all('[data-id]').forEach(b=>b.onclick=()=>{
+    const row=rows[+b.dataset.id];
+    if(profile.hardware.dtype!==row.run)showArchive(row.run);
+    experiment(profile.samples[row.idx]);
+  });
   all('[data-sort]').forEach(b=>b.querySelector('span').textContent=b.dataset.sort===sortKey?(order===1?'↑':'↓'):'↕');
   $('#prev').disabled=page===1;$('#next').disabled=page===max;
   $('#range').textContent=rows.length?`显示 ${start+1} – ${Math.min(start+10,rows.length)} 组`:'';
@@ -213,7 +242,7 @@ function experiment(row){
       if(measure){
         const i=target.samples.findIndex(a=>a.op===r.op&&String(a.shape)===String(r.shape));
         if(i===-1)target.samples.push(r);else target.samples[i]=r;
-        if(mode==='validation'&&profile===target)ops();
+        if(mode==='validation'&&profile===target)showArchive(profile.hardware.dtype);
       }
       if(form.isConnected)show(r);
     }catch(e){sample.innerHTML='';error.textContent=e.message}
@@ -222,37 +251,51 @@ function experiment(row){
   form.onsubmit=e=>{e.preventDefault();run(false)};$('#probe').onclick=()=>run(true);
 }
 
-let workspace, generation=0;
-async function route(){
+let workspace, catalog, generation=0, card, records=[], shape='', precision='';
+function resetSamples(){
+  only=filter=query=shape=precision=sortKey='';
+  page=1;
+}
+async function archive(selected){
   const revision=++generation;
-  mode=({parallel:'infer',infer:'infer',train:'train',ops:'ops',validation:'validation'})[location.hash.slice(1)]||'infer';
+  observer?.disconnect();
+  card=selected;
+  resetSamples();
+  main.innerHTML='<p>正在加载硬件档案…</p>';
+  try{
+    const data=card.calibration?await api('records',{device:card.name}):{profiles:[]};
+    if(revision!==generation)return;
+    records=data.profiles;
+    showArchive(card.calibration?.fp8?'fp8':Object.keys(card.calibration??{})[0]??Object.keys(card.rates)[0]);
+  }catch(e){if(revision===generation)main.textContent=e.message}
+}
+function showArchive(dtype){
+  observer?.disconnect();
+  profile=records.find(r=>r.hardware.dtype===dtype);
+  metric=dtype==='fp8'?'speedup':'tflops';
+  const header=profileHeader(catalog.hardware,card,dtype,profile,catalog.assumptions,{esc,btn,tag});
+  if(profile?.samples.length)ops(header);
+  else{
+    main.innerHTML=header+`<section class="panel stack"><h2>算子实测明细</h2><p class="emptySamples">${dtype.toUpperCase()} · 暂无实测</p></section>`;
+
+  }
+  $('#archiveDevice').onchange=e=>archive(catalog.hardware[Number(e.target.value)]);
+  $('#profileChoice').value=dtype;
+  $('#profileChoice').onchange=()=>{resetSamples();showArchive($('#profileChoice').value)};
+  $('#reuse').onclick=()=>workspace.useCalibration({name:card.name,dtype});
+}
+async function route(){
+  ++generation;
+  mode=({parallel:'infer',infer:'infer',train:'train',ops:'ops',validation:'validation',hardware:'validation'})[location.hash.slice(1)]||'infer';
   modal.close();tip.hidden=true;observer?.disconnect();scrollTo(0,0);
   all('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+mode));
-  const choice=$('#profileChoice');choice.hidden=true;
   if(mode!=='validation'){workspace.page(mode);return}
   workspace.leave();
-  main.innerHTML='<p>正在读取校验记录…</p>';
-  try{
-    const data=await api('data');
-    if(revision!==generation)return;
-    const profiles=[data.alternative,data.profile].filter(Boolean);
-    choice.innerHTML='';
-    profiles.forEach(p=>choice.add(new Option('校验 · '+p.hardware.dtype.toUpperCase(),p.hardware.dtype)));
-    choice.hidden=profiles.length<2;
-    choice.onchange=()=>{
-      profile=profiles.find(p=>p.hardware.dtype===choice.value);
-      metric=profile.hardware.dtype==='fp8'?'speedup':'tflops';
-      page=1;sortKey='';ops();
-    };
-    choice.onchange();
-  }catch(e){
-    if(revision!==generation)return;
-    main.innerHTML='<div class="panel"><h1>硬件校验</h1><p class="stack">'+esc(e.message)+'</p><p>如需采集当前设备，在安装 CUDA PyTorch 的环境运行 <code>python -m asim bench --dtype bf16 --suite examples/sweep.json</code> 后重新打开此页。</p><a class="stack" href="#infer">返回推理规划</a></div>';
-  }
+  await archive(catalog.hardware.find(h=>h.name===workspace.selectedHardware())??catalog.hardware[0]);
 }
 async function init(){
   try{
-    const catalog=await api('catalog');dims=catalog.dims;
+    catalog=await api('catalog');dims=catalog.dims;
     workspace=workbench(catalog,{main,api,field,values,btn,stat,tag,icon,esc,f,download,openDialog,dot});
     window.onhashchange=route;await route();
   }catch(e){main.textContent=e.message}

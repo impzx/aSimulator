@@ -6,7 +6,15 @@
     {"name":"A100 SXM 80 GB","memory_gib":74.5058,"gb_s":2039,"int8_tops":624,"rates":{"bf16":312,"fp16":312,"fp32":19.5},"source":"https://www.nvidia.com/en-us/data-center/a100/"},
     {"custom":true,"name":"自定义加速卡","memory_gib":64,"gb_s":1600,"rates":{"fp8":800,"bf16":400,"fp16":400,"fp32":30}}
   ],
+  "aliases": {
+    "NVIDIA H100 80GB HBM3":"H100 SXM 80 GB",
+    "NVIDIA A100-SXM4-80GB":"A100 SXM 80 GB"
+  },
+  "laptop_specs": {
+    "source":"https://www.nvidia.com/en-us/geforce/laptops/compare/",
+    "models":{"5090":[1824,24],"5080":[1334,16],"5070 Ti":[992,12],"5060":[572,8],"5050":[440,8]}
+  },
   "cluster":{"nodes":1,"per_node":8,"local_gbs":300,"local_us":3,"remote_gbs":25,"remote_us":12,"reserve_pct":10,"use_all":false},
   "workloads":{"inference":{"batch":16,"seq_len":2048,"output":128},"training":{"batch":64,"seq_len":2048}},
-  "assumptions":{"compute_pct":60,"bandwidth_pct":80,"floor_us":3}
+  "assumptions":{"compute_pct":100,"bandwidth_pct":100,"floor_us":3}
 }

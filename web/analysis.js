@@ -89,7 +89,7 @@ function capacity(data,r,failed=false){
 
 function compute(data,r,config,esc){
   const {hardware:h,model:m,work:w}=data,a=r.analysis,train=w.mode==='training';
-  const raw=config?.hardware?.calibration?null:config?.hardware,coeff=config?.assumptions;
+  const raw=config?.hardware?.calibration?.[h.dtype]?null:config?.hardware,coeff=config?.assumptions;
   const kernelNames={dense_up:'稠密 Gate + Up',dense_act:'稠密激活',dense_down:'稠密 Down',shared_up:'共享 Gate + Up',shared_act:'共享激活',shared_down:'共享 Down',
     kda:'KDA',lightning:'Lightning',linear_gate:'线性门控',kda_decay:'KDA 衰减',kda_beta:'KDA 更新门',
     mla:'MLA',mla_q_down:'MLA Q 压缩',mla_q:'MLA Q',mla_kv_down:'MLA KV 压缩',mla_kv_up:'MLA KV 投影',mla_out:'MLA 输出',mla_gate:'MLA 门控',gelu:'GELU',router:'专家路由',rmsnorm:'RMSNorm',add:'残差',qkv:'QKV',attention:'Attention',out_proj:'输出投影',gate_up:m.activation==='gelu'?'上投影':'Gate + Up',swiglu:'SwiGLU',down:'Down',final_norm:'末层归一化',lm_head:'词表投影'};
@@ -114,7 +114,7 @@ function compute(data,r,config,esc){
     <p>每个算子独立取计算、访存与启动下限的最大值，再按层类型加权得到平均每层 ${n(p.block_us,3)} μs 和末段输出头 ${n(p.head_us,3)} μs${train?`。对应反向分别为 ${n(p.block_backward_us,3)} 和 ${n(p.head_backward_us,3)} μs`:''}。</p>`;
   };
   return section('02','计算量与显存带宽',flops(a.flops)+' · 全卡',`
-    <p><b>${esc(h.name)} · ${h.dtype.toUpperCase()}</b>　每卡有效算力 ${raw?`${n(raw.rates[h.dtype],4)} × ${coeff.compute_pct}% = `:''}${n(h.tflops,4)} TFLOP/s，显存带宽 ${raw?`${n(raw.gb_s,4)} × ${coeff.bandwidth_pct}% = `:''}${n(h.gb_s,4)} GB/s。单算子耗时下限 ${h.floor_us} μs。${h.dtype==='fp8'?`BF16 算子使用 ${n(h.bf16_tflops,4)} TFLOP/s。`:''}</p>
+    <p><b>${esc(h.name)} · ${h.dtype.toUpperCase()}</b>　${config?.hardware?.calibration?.[h.dtype]?'实测有效峰值 · ':''}每卡有效算力 ${raw?`${n(raw.rates[h.dtype],4)} × ${coeff.compute_pct}% = `:''}${n(h.tflops,4)} TFLOP/s，显存带宽 ${raw?.calibration?'实测 ':raw?`${n(raw.gb_s,4)} × ${coeff.bandwidth_pct}% = `:''}${n(h.gb_s,4)} GB/s。单算子耗时下限 ${h.floor_us} μs。${h.dtype==='fp8'?`BF16 算子使用 ${n(h.bf16_tflops,4)} TFLOP/s。`:''}</p>
     ${data.quantization?`<p>${data.quantization.label} 的矩阵算力取 ${n(data.quantization.rate,4)} ${data.quantization.unit}${data.quantization.proxy?'（缺少 INT8 实测值，用 16 位算力近似）':''}。按压缩权重和缩放值计访存，Decode 按 ${data.quantization.kv_label} 缓存读取。低位激活另计动态量化，假设权重与 KV 的反量化已融合，未计独立解包延迟。</p>`:''}
     ${m.mla_interval?`<p>每 ${m.mla_interval} 层含 1 层 MLA。线性注意力每头每 token 约 ${m.conv_kernel?'7':'5'} × ${m.head_dim}² FLOP，MLA 按因果注意力配对数 × 2 ×（QK 维度 + V 维度）计算。解码采用压缩缓存，KV 投影按等价矩阵乘估算。忽略短卷积计算和 MTP。</p>`:''}
     <p>统计 TP 切片后的矩阵乘、Attention、归一化、激活和残差。每次前向汇总 ${m.layers} 层和一个输出头，再乘以 ${r.tp} 个 TP 分片、${r.dp} 个副本和 ${r.chunks} 个微批。${train?'反向 FLOPs 按前向 2 倍估算，重算仅增加层内前向。':'Decode 计入全部生成步，最多按 32 段加权估算。'}</p>

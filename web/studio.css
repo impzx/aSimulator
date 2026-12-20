@@ -199,3 +199,28 @@ dialog:has(.library){width:min(94vw,960px)}
   .memFailure .partTable td{padding:0;border:0}
   .memFailure details:first-of-type .partTable td:nth-child(2){grid-area:2/1/3/3;min-width:0}
 }
+.archives{margin-bottom:24px}
+.archiveControls,.sampleFilters{display:grid;gap:14px;align-items:end}
+.archiveControls{grid-template-columns:minmax(190px,2fr) minmax(130px,1fr) auto;margin-bottom:18px}
+.archiveControls label,.sampleFilters label{font-size:13px;color:var(--muted);display:grid;gap:6px;min-width:0}
+.archiveControls select,.sampleFilters :is(select,input){width:100%;background:#f9faff;color:var(--ink);font-size:14px;min-height:40px}
+.archiveControls a{color:var(--blue);padding:10px}
+.archives .tableWrap{border:1px solid var(--line);border-radius:10px}
+.archives :is(td,th):first-child{text-align:left;font-weight:600}
+.archives td:last-child{background:#f4f7ff;color:#283e8d;font-weight:600}
+.archives .tag{margin-left:5px}
+.archives p,.emptySamples{margin:12px 0;color:#596780;line-height:1.75;font-size:13px}
+.measurement{border-top:1px solid var(--line);padding:12px 0 0;margin-top:12px;overflow-wrap:anywhere}
+.measurement summary{color:var(--blue)}
+.measurement code{white-space:pre-wrap;display:block;padding:12px;background:#f4f7ff;border-radius:8px}
+.sampleFilters{padding:0 20px 16px;grid-template-columns:1fr 1.6fr 1fr 1fr}
+@media(max-width:800px){
+ .archiveControls,.sampleFilters{grid-template-columns:1fr 1fr;gap:10px}
+ .archiveControls label:first-child{grid-column:1/-1}
+ .archiveControls a{font-size:12px;padding:10px 0}
+ .archives :is(td,th){padding:10px 7px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+ .archives table{table-layout:fixed}
+ .archives .tag{margin:0}
+ .sampleFilters{padding-inline:12px}
+ .archives+.heading{flex-wrap:wrap;gap:12px}
+}

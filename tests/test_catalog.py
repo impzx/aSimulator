@@ -63,6 +63,25 @@ class LibraryTests(TestCase):
             self.assertEqual(effective(spec,"bf16",{})["gb_s"],90)
             self.assertNotIn("samples",spec)
 
+    def test_archives_merge_by_card_and_fall_back_by_precision(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"examples").mkdir()
+            (root/"examples/catalog.json").write_bytes((ROOT/"examples/catalog.json").read_bytes())
+            for label,name in [("first","NVIDIA H100 80GB HBM3"),("second","Example device")]:
+                path=root/"results/devices"/label/"bf16/profile.json"
+                path.parent.mkdir(parents=True)
+                hw=dict(name=name,dtype="bf16",gb_s=2000,tflops=410,memory_gib=75,floor_us=4)
+                path.write_text(json.dumps(dict(hardware=hw,samples=[])))
+            data=Catalog(root).devices()
+            h=data["hardware"][0]
+            self.assertEqual(h["theory"]["rates"]["bf16"],989.5)
+            self.assertEqual(effective(h,"bf16",data["assumptions"])["tflops"],410)
+            fp8=effective(h,"fp8",data["assumptions"])
+            self.assertEqual((fp8["tflops"],fp8["gb_s"],fp8["bf16_tflops"]),(1979,2000,410))
+            self.assertEqual(data["hardware"][-2]["name"],"Example device")
+            self.assertNotIn(str(root),json.dumps(data))
+
     def test_same_model_on_two_devices_for_both_jobs(self):
         for m in self.data["models"]:
             model=Model(**m)

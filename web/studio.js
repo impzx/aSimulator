@@ -26,21 +26,31 @@ export function workbench(cat,ui){
     if(template&&!old.quantization&&JSON.stringify(spec({...template,int8_tops:0}))===JSON.stringify(old.hardware)){
       old.hardware=template;
     }
+    const current=cat.hardware.find(h=>h.name===old.hardware?.name);
+    if(current&&(old.hardware.calibration||JSON.stringify(spec({...current,calibration:null}))===JSON.stringify(old.hardware))){
+      old.hardware=current;
+      if(old.hardware.calibration||(!old.profileVersion&&old.assumptions?.compute_pct===60&&old.assumptions?.bandwidth_pct===80)){
+        old.assumptions=cat.assumptions;
+      }
+      if(!current.rates[old.precision])delete old.precision;
+    }
     c=configure(c,old);
   }}catch{}
-  function save(){try{localStorage.setItem(key,JSON.stringify(c))}catch{}}
+  function save(){try{localStorage.setItem(key,JSON.stringify({...c,profileVersion:1}))}catch{}}
   const options=(items,current)=>Object.entries(items).map(([v,t])=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(t)}</option>`).join('');
   const checkBox=(id,label,yes)=>`<label class="check"><input type="checkbox" id="${id}" ${yes?'checked':''}>${label}</label>`;
   const decimal=(k,t,n,max=1e7,min=0)=>field(k,t,n,max,min,'any');
   function hardwarePicker(items,target){
     const idx=items.findIndex(o=>JSON.stringify(spec(o))===JSON.stringify(target));
-    const labelOf=o=>o.calibration?'本机 · '+o.name.replace('NVIDIA GeForce ',''):o.name;
+    const labelOf=o=>o.calibration?(o.local_record?'本机 · ':'实测 · ')+o.name.replace('NVIDIA GeForce ',''):o.name;
     return `<select id="hPreset" aria-label="目标硬件">${idx<0?`<option value="-1" selected disabled>${esc(target.name)} · 已编辑</option>`:''}
       ${items.map((o,i)=>`<option value="${i}" ${i===idx?'selected':''}>${esc(labelOf(o))}</option>`).join('')}</select>`;
   }
   const head=(k,label,id,action)=>`<div class="row specTitle"><b>${icon(k)}${label}</b>${btn(id,action,'','link')}</div>`;
   function targets(ops,picker){
     const {hardware:h,model:m,cluster:t,assumptions:a,precision:d}=c,hw=execution(cat,c,task).hardware;
+    const entry=cat.hardware.find(o=>JSON.stringify(spec(o))===JSON.stringify(h));
+    const source=h.calibration?.[hw.dtype]?'实测有效峰值':entry?.source?'官方理论值'+(h.calibration?' · 带宽实测':''):'自定义规格';
     const scheme=training?null:inferenceChoice(cat,c).recipe;
     const rate=scheme?.rate&&hw[scheme.rate];
     return `<section class="specs ${ops?'opsSpecs':''}">
@@ -51,7 +61,7 @@ export function workbench(cat,ui){
         <div class="hwSelect">${hardwarePicker(cat.hardware,h)}
         ${training?`<select id="dtype" aria-label="计算精度">${options(Object.fromEntries(Object.keys(h.rates).map(k=>[k,k.toUpperCase()])),d)}</select>`:''}</div>
         <p>${f(hw.memory_gib,2)} GiB · ${rate?(scheme.rate==='int8_tops'?'INT8':'FP4'):hw.dtype.toUpperCase()} 有效 ${f(rate||hw.tflops,1)} ${rate&&scheme.rate==='int8_tops'?'TOPS':'TFLOP/s'} · ${f(hw.gb_s,1)} GB/s</p>
-        <small>${h.calibration?(t.nodes*t.per_node===1?'本机校准 · 单卡':'本机校准 · 假设多卡'):`算力效率 ${a.compute_pct}% · 带宽效率 ${a.bandwidth_pct}%`} · 启动耗时 ${f(hw.floor_us,2)} μs</small></article>
+        <small><a href="#validation">${source}</a> · ${h.calibration?.[hw.dtype]?(t.nodes*t.per_node===1?'单卡':'假设多卡'):`算力效率 ${a.compute_pct}% · 带宽效率 ${a.bandwidth_pct}%`} · 启动耗时 ${f(hw.floor_us,2)} μs</small></article>
       ${ops?'':`<article class="panel">${head('network','集群拓扑','editCluster','互联与预留')}
         <div class="nodeInputs">${field('nodes','节点',t.nodes,64)}<span>×</span>${field('per_node','卡/节点',t.per_node,64)}<strong id="cardCount">${t.nodes*t.per_node} 卡</strong></div>
         <p>节点内 / 间 ${t.local_gbs} / ${t.remote_gbs} GB/s · 预留 ${t.reserve_pct}%</p></article>`}
@@ -325,7 +335,7 @@ export function workbench(cat,ui){
     };
     if(training){
       $('#dtype').onchange=e=>{if(read()){c.precision=e.target.value;
-        if(c.hardware.calibration)c.assumptions.floor_us=effective(c).floor_us;
+
         page(id)}else e.target.value=c.precision};
     }else{
       for(const [selector,key] of [['#dtype','format'],['#kvDtype','kv']]){
@@ -365,8 +375,8 @@ export function workbench(cat,ui){
     };
     run();
   }
-  return {page,leave,useCalibration(hardware){
-    const match=cat.hardware.find(h=>h.name===hardware.name&&h.calibration?.[hardware.dtype]);
+  return {page,leave,selectedHardware:()=>c.hardware.name,useCalibration(hardware){
+    const match=cat.hardware.find(h=>h.name===hardware.name&&h.rates[hardware.dtype]);
     c=match?chooseDevice({...c,precision:hardware.dtype},match,cat.assumptions):
       configure(c,{hardware,cluster:{...c.cluster,nodes:1,per_node:1,use_all:false}});
     c.quantization={format:hardware.dtype,kv:'auto'};

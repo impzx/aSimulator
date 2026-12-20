@@ -33,9 +33,10 @@ export function architecture(m){
   return model;
 }
 export function effective({hardware:h,precision:d,assumptions:a}){
-  if(h.calibration)return {...h.calibration[d]};
-  const rate=k=>h.rates[k]*a.compute_pct/100;
-  return {name:h.name,dtype:d,memory_gib:h.memory_gib,gb_s:h.gb_s*a.bandwidth_pct/100,floor_us:a.floor_us,
+  if(h.calibration?.[d])return {...h.calibration[d]};
+  const sample=Object.values(h.calibration??{})[0];
+  const rate=k=>h.calibration?.[k]?.tflops??h.rates[k]*a.compute_pct/100;
+  return {name:h.name,dtype:d,memory_gib:sample?.memory_gib??h.memory_gib,gb_s:sample?.gb_s??h.gb_s*a.bandwidth_pct/100,floor_us:a.floor_us,
     tflops:rate(d),...Object.fromEntries(['int8_tops','fp4_tflops'].filter(k=>h[k]).map(k=>[k,h[k]*a.compute_pct/100])),...(d==='fp8'?{bf16_tflops:rate('bf16')}:{})};
 }
 export function spec(h){
@@ -47,6 +48,7 @@ export function spec(h){
   if(h.calibration){
     normalized.calibration={};
     for(const d of Object.keys(rates)){
+      if(!h.calibration[d])continue;
       const profile=h.calibration[d];
       check(profile?.name===h.name && profile.dtype===d,'硬件校准信息不匹配');
       const val=k=>number(profile[k],.000001,1e9,false);
@@ -88,7 +90,7 @@ export function configure(current,input){
       check(types.includes(c.precision)&&c.hardware.rates[c.precision],'目标硬件缺少所选精度的算力');
     }
   }
-  if(c.hardware?.calibration)c.assumptions={compute_pct:100,bandwidth_pct:100,floor_us:c.hardware.calibration[c.precision].floor_us};
+
   if(p.cluster)c.cluster=topology(p.cluster);
   if(p.workloads){
     delete c.quantization;
@@ -120,7 +122,7 @@ export function defaults(cat){
 
 export function chooseDevice(c,spec,assumptions){
   const updated=configure(c,{hardware:spec,assumptions});
-  if(spec.calibration){
+  if(spec.calibration&&!spec.theory?.rates?.[updated.precision]){
     updated.cluster={...updated.cluster,nodes:1,per_node:1,use_all:false};
     updated.fixed={inference:null,training:null};
   }
