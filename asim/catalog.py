@@ -69,13 +69,47 @@ class Catalog:
             raise ValueError("未知模型，请刷新模型目录")
         return models[model_id].copy()
 
+    def records(self, data=None):
+        """Resolve device and precision to a server-owned file, never a client path."""
+        if data is None:
+            data=json.loads((self.root/"examples/catalog.json").read_text(encoding="utf8"))
+        results=self.root/"results"
+        paths=[self.profile] if self.profile else [
+            results/d/"profile.json" for d in ("local","fp8","fp16","fp32")]
+        if not self.profile:
+            paths.extend(sorted(results.glob("devices/*/*/profile.json")))
+        groups={}
+        for path in paths:
+            target=calibration_target([path])
+            if not target:
+                continue
+            raw=target["name"]
+            name=data.get("aliases",{}).get(raw,raw)
+            dtype,hw=next(iter(target["calibration"].items()))
+            groups.setdefault(name,{}).setdefault(dtype,(path,dict(hw,name=name)))
+        return groups
+
     def devices(self):
         data=json.loads((self.root/"examples/catalog.json").read_text(encoding="utf8"))
-        paths=[self.profile] if self.profile else [
-            self.root/"results"/d/"profile.json" for d in ("local","fp8","fp16","fp32")]
-        local=calibration_target(paths)
-        if local:
-            data["hardware"].insert(len(data["hardware"])-1,local)
+        laptop=data.pop("laptop_specs",{})
+        for name,records in self.records(data).items():
+            measured={k:v for k,(_,v) in records.items()}
+            card=next((x for x in data["hardware"] if x["name"]==name and not x.get("custom")),None)
+            if card is None:
+                first=next(iter(measured.values()))
+                card=dict(name=name,memory_gib=first["memory_gib"],gb_s=first["gb_s"],rates={})
+                sku=name.removeprefix("NVIDIA GeForce RTX ").removesuffix(" Laptop GPU")
+                if name==f"NVIDIA GeForce RTX {sku} Laptop GPU" and sku in laptop.get("models",{}):
+                    card["ai_tops"],card["official_gb"]=laptop["models"][sku]
+                    card["source"]=laptop["source"]
+                data["hardware"].insert(len(data["hardware"])-1,card)
+            card["theory"]=dict(rates=dict(card["rates"]),gb_s=card["gb_s"] if card["rates"] else None)
+            card["calibration"]=measured
+            card["local_record"]=not self.profile and any(
+                source.parent.parent==self.root/"results" for source,_ in records.values())
+            for dtype,hw in measured.items():
+                card["rates"].setdefault(dtype,hw["tflops"])
+        data.pop("aliases",None)
         return data
 
     def public(self):

@@ -132,7 +132,7 @@ export async function compareTargets(request,cat,{api,openDialog,esc,f}){
       ${data.results.map(x=>{
         const r=x.choice;
         const local=cat.hardware.some(o=>o.calibration&&o.name===x.name);
-        return `<tr class="${x.selected?'chosenModel':''}"><td>${x.selected?'当前 · ':''}${local?'本机规格 · ':''}${esc(x.name)}
+        return `<tr class="${x.selected?'chosenModel':''}"><td>${x.selected?'当前 · ':''}${local?'有实测 · ':''}${esc(x.name)}
           ${x.hardware?`<small>${f(x.quantization?.rate??x.hardware.tflops,1)} ${x.quantization?.unit??'TFLOP/s'}${x.quantization?.proxy?'（16 位参考）':''} · ${f(x.hardware.gb_s,1)} GB/s</small>`:''}</td>
           ${x.status==='ok'?`<td>${r.tp} / ${r.pp} / ${r.dp}</td><td>${f(r.tokens_s,1)}</td><td>${f(train?r.time_ms:r.ttft_ms)}</td><td>${train?r.zero:f(r.tpot_ms)}</td>`:
             `<td colspan="4">${x.status==='unsupported'?'缺少此精度的算力':esc(failureText(x.failure,true))}</td>`}

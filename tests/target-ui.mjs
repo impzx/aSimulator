@@ -32,9 +32,15 @@ console.log(groups.size,'series with',ids.length,'uniquely selectable repositori
 const scenario=JSON.parse(readFileSync(new URL('../examples/scenario.json',import.meta.url)));
 assert.deepEqual(configure(c,scenario),scenario.config);
 assert.equal(c.precision,'fp8');
-assert(Math.abs(effective(c).tflops-cat.hardware[0].rates.fp8*.6)<1e-8);
-assert(Math.abs(effective(c).gb_s-cat.hardware[0].gb_s*.8)<1e-8);
+assert(Math.abs(effective(c).tflops-cat.hardware[0].rates.fp8)<1e-8);
+assert(Math.abs(effective(c).gb_s-cat.hardware[0].gb_s)<1e-8);
 assert.deepEqual(configure(c,JSON.parse(JSON.stringify({config:c}))),c);
+const partial={...cat.hardware[0],calibration:{bf16:{...effective({...c,precision:'bf16'}),tflops:300,gb_s:1234}}};
+const mixed=chooseDevice(c,partial,cat.assumptions);
+assert.equal(effective(mixed).tflops,partial.rates.fp8);
+assert.equal(effective(mixed).bf16_tflops,300);
+assert.equal(effective(mixed).gb_s,1234);
+assert.equal(effective({...mixed,precision:'bf16'}).tflops,300);
 const known=configure(c,{hardware:{...effective(c),name:'Lab'}});
 assert.deepEqual(effective(known),{...effective(c),name:'Lab'});
 assert.equal(configure(c,{hardware:cat.hardware[2]}).precision,'bf16');
@@ -100,7 +106,7 @@ assert.match(el('#main').innerHTML,/AWQ/);
 assert.match(el('#main').innerHTML,/GPTQ/);
 assert.match(el('#picked').innerHTML,/每卡节省/);
 const customChoice=inferenceChoice(cat,{...c,hardware:{...c.hardware,fp4_tflops:4000}},{format:'nvfp4_w4a4',kv:'auto'},true);
-assert.equal(customChoice.hardware.fp4_tflops,2400);
+assert.equal(customChoice.hardware.fp4_tflops,4000);
 assert.equal(inferenceChoice(cat,c,{format:'nvfp4_w4a4',kv:'auto'}).changed,true);
 assert.throws(()=>inferenceChoice(cat,c,{format:'bogus',kv:'auto'},true));
 const portable={...c,quantization:{format:'awq',kv:'fp8_e5m2'}};
@@ -119,7 +125,7 @@ const calibrated=cat.hardware.find(h=>h.calibration);
 if(calibrated){
   const local=chooseDevice(c,calibrated,cat.assumptions);
   assert.equal(local.cluster.nodes*local.cluster.per_node,1);
-  assert.match(el('#main').innerHTML,/本机 · /);
+  assert.match(el('#main').innerHTML,/本机 · |实测 · /);
   for(const [dtype,info] of Object.entries(calibrated.calibration)){
     local.precision=dtype;
     assert.deepEqual(effective(local),info);

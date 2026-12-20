@@ -41,8 +41,9 @@ def effective(spec, precision, assumptions):
     """Use a precision-specific calibration directly or derate a published peak once."""
     if precision not in WIDTH or not spec.get("rates",{}).get(precision):
         raise ValueError("该设备没有所选精度的算力")
-    if spec.get("calibration"):
-        return spec["calibration"][precision].copy()
+    measured=spec.get("calibration",{})
+    if precision in measured:
+        return measured[precision].copy()
     pct = assumptions["compute_pct"]
     bw = assumptions["bandwidth_pct"]
     if not 0<pct<=100 or not 0<bw<=100:
@@ -55,4 +56,9 @@ def effective(spec, precision, assumptions):
     for key in ("int8_tops","fp4_tflops"):
         if spec.get(key):
             result[key]=spec[key]*pct/100
+    if measured:
+        sample=next(iter(measured.values()))
+        result.update(gb_s=sample["gb_s"],memory_gib=sample["memory_gib"])
+        if precision=="fp8" and "bf16" in measured:
+            result["bf16_tflops"]=measured["bf16"]["tflops"]
     return hardware_device(result).hw

@@ -14,7 +14,7 @@ from .ops import Device, DIMS, Op, WIDTH
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web"
-ASSETS = {"/studio.js": ("studio.js","text/javascript"), "/studio.css": ("studio.css","text/css"),
+ASSETS = {"/profiles.js": ("profiles.js","text/javascript"), "/studio.js": ("studio.js","text/javascript"), "/studio.css": ("studio.css","text/css"),
           "/library.js": ("library.js","text/javascript"), "/settings.js": ("settings.js","text/javascript"),
           "/analysis.js": ("analysis.js","text/javascript"),
           "/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
@@ -147,6 +147,17 @@ class Platform:
         return self._lab
 
     def calculate(self,path,data):
+        if path=="/api/records":
+            records=self.catalog.records().get(data.get("device"),{})
+            profiles=[]
+            for dtype,(source,_) in records.items():
+                try:
+                    lab=Studio(source)
+                    Device(lab.profile())
+                    profiles.append(lab.validation())
+                except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,ArithmeticError):
+                    continue
+            return dict(profiles=profiles)
         if path=="/api/refresh":
             from .refresh_models import refresh
             refresh()
@@ -154,7 +165,13 @@ class Platform:
         if path in ("/api/measure","/api/check"):
             if data.get("hardware") is not None or "profile_dtype" not in data:
                 raise ValueError("校验只能选择已加载的校验设备，不能对目标硬件发起实测")
-            lab = self.lab()
+            if "device" in data:
+                record=self.catalog.records().get(data["device"],{}).get(data["profile_dtype"])
+                if not record:
+                    raise ValueError("未找到这台设备的校准记录")
+                lab=Studio(record[0])
+            else:
+                lab = self.lab()
             if lab.base["hardware"]["dtype"] != data["profile_dtype"]:
                 lab = lab.other
             if lab is None or lab.base["hardware"]["dtype"] != data["profile_dtype"]:
@@ -212,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.trusted() or self.headers.get_content_type() != "application/json":
             return self.send({}, 403)
-        if self.path not in ("/api/simulate", "/api/predict", "/api/measure", "/api/recommend", "/api/operators", "/api/check", "/api/compare", "/api/import-model", "/api/refresh"):
+        if self.path not in ("/api/simulate", "/api/predict", "/api/measure", "/api/recommend", "/api/operators", "/api/check", "/api/compare", "/api/import-model", "/api/refresh", "/api/records"):
             return self.send({}, 404)
         try:
             size = int(self.headers.get("Content-Length", "0"))
