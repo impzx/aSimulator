@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "page": "infer",
+  "task": "inference",
+  "config": {
+    "model": {
+      "name": "Custom Dense GQA",
+      "layers": 32, "hidden": 4096, "ffn": 14336,
+      "heads": 32, "kv_heads": 8, "vocab": 128256,
+      "tie_embeddings": false
+    },
+    "hardware": {
+      "name": "Example accelerator 64 GiB",
+      "memory_gib": 64, "gb_s": 1600,
+      "rates": {"fp8": 800, "bf16": 400, "fp16": 400, "fp32": 30}
+    },
+    "precision": "fp8",
+    "assumptions": {"compute_pct": 60, "bandwidth_pct": 80, "floor_us": 3},
+    "cluster": {
+      "nodes": 2, "per_node": 4, "local_gbs": 150, "local_us": 3,
+      "remote_gbs": 25, "remote_us": 12, "reserve_pct": 10, "use_all": false
+    },
+    "workloads": {
+      "inference": {"batch": 16, "seq_len": 2048, "output": 128},
+      "training": {"batch": 64, "seq_len": 2048}
+    },
+    "objectives": {"inference": "throughput", "training": "throughput"},
+    "fixed": {"inference": null, "training": null}
+  }
+}

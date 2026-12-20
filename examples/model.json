@@ -1,0 +1,5 @@
+{
+  "name": "Dense-24L-GQA",
+  "layers": 24, "hidden": 2048, "ffn": 5632,
+  "heads": 16, "kv_heads": 4, "vocab": 32000, "tie_embeddings": true
+}

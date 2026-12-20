@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aSimulator · 大模型性能仿真</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%234658ef' d='M20 1 39 12 20 23 1 12ZM1 17l19 11 19-11v10L20 38 1 27Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/studio.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="#infer"><svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+<path fill="#4658ef" d="M20 1 39 12 20 23 1 12Z"/><path fill="#8ba2ff" d="M1 17l19 11v10L1 27Z"/><path fill="#303ed4" d="M20 28l19-11v10L20 38Z"/><path fill="#7187ff" d="m20 1 19 11-19 2Z"/></svg>aSimulator</a>
+<nav><a href="#infer" data-ico="bolt">推理规划</a><a href="#train" data-ico="network">训练规划</a><a href="#ops" data-ico="layers">算子仿真</a><a href="#validation" data-ico="chip">硬件校验</a></nav>
+<div class="right"><span id="status">连接中</span><select aria-label="校验记录精度" id="profileChoice" hidden></select><button class="link" id="help" data-ico="book">使用说明</button></div>
+</div></header>
+<main class="wrap" id="main"><p>正在载入目标配置…</p></main>
+<div id="tip" role="tooltip" hidden></div>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="row"><h2 id="modalTitle"></h2><button id="close" class="link" aria-label="关闭" data-ico="close"></button></div><div id="content"></div></dialog>
+</body></html>

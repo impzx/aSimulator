@@ -1,0 +1,3 @@
+{
+  "mode": "training", "micro_batch": 1, "seq_len": 512, "accumulation": 4
+}

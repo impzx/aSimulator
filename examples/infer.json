@@ -1,0 +1,7 @@
+{
+  "mode": "inference",
+  "requests": [
+    {"batch": 1, "input": 512, "output": 32},
+    {"batch": 4, "input": 128, "output": 16}
+  ]
+}

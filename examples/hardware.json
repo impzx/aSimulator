@@ -1,0 +1,6 @@
+{
+  "hardware": {
+    "name": "Hypothetical GPU", "dtype": "bf16", "tflops": 50,
+    "gb_s": 400, "memory_gib": 24, "floor_us": 3
+  }
+}

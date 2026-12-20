@@ -1,0 +1,5 @@
+{
+  "work": {"mode": "inference", "batch": 8, "seq_len": 512, "output": 32},
+  "cluster": {"nodes": 1, "per_node": 4, "local_gbs": 25, "local_us": 5, "reserve_pct": 10},
+  "objective": "throughput"
+}
